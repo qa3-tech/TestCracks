@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_call:
+
+jobs:
+  check:
+    # Pinned: the check step names compilers this image installs
+    # (GCC 12-14, Clang 16-18); ubuntu-latest will move to a newer image.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and test
+        run: make test
+
+      - name: Check every compiler and standard
+        run: >
+          make check
+          CHECK_CC="gcc-12 gcc-13 gcc-14 clang-16 clang-17 clang-18"
+          CHECK_CXX="g++-12 g++-13 g++-14 clang++-16 clang++-17 clang++-18"
+
+      # The thread sanitizer fails to start when address randomization uses
+      # more than 28 bits, as on current Ubuntu runner kernels.
+      # https://github.com/actions/runner-images/issues/9491
+      - name: Lower address randomization for the sanitizers
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Address and undefined-behavior sanitizers
+        run: make sanitize
+
+      - name: Thread sanitizer
+        run: make tsan

@@ -3,16 +3,21 @@
  * Cross-platform (Windows + POSIX)
  *
  * Build:
- *   gcc -std=c99 -o tests sample_tests.c testcracks.c -lm
- *   cl /W4 sample_tests.c testcracks.c
+ *   cc -std=c99 -pthread -Iinclude -o sample_tests examples/sample_tests.c
+ * src/testcracks.c -lm cl /W4 /Iinclude examples\sample_tests.c
+ * src\testcracks.c
  *
  * Run:
- *   ./tests                              # Run all
- *   ./tests --suite "Math"               # Run suite
- *   ./tests --test "Math" "addition"     # Run single test
- *   ./tests --match "string"             # Run matching
- *   ./tests --xml results.xml            # JUnit XML output
- *   ./tests --list                       # List all tests
+ *   ./sample_tests                                  # Run all
+ *   ./sample_tests --suite "Math Tests"             # Run one suite
+ *   ./sample_tests --test "Math Tests" "addition works"
+ *   ./sample_tests --match "string"                 # Tests whose name contains
+ * "string"
+ *   ./sample_tests --parallel                       # Suites in parallel
+ *   ./sample_tests --junit results.xml              # JUnit XML report
+ *   ./sample_tests --slow 250                       # Mark tests slower than
+ * 250 ms
+ *   ./sample_tests --list                           # Machine-readable listing
  */
 
 #include "testcracks.h"
@@ -21,420 +26,349 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Platform-specific includes */
 #ifdef _WIN32
-  #include <windows.h>
-  #include <direct.h>
-  #include <process.h>
-  #define tc_getpid()    _getpid()
-  #define tc_mkdir(p)    _mkdir(p)
-  #define tc_rmdir(p)    _rmdir(p)
+#include <direct.h>
+#include <process.h>
+#define sample_process_id() _getpid()
+#define sample_make_directory(path) _mkdir(path)
+#define sample_remove_directory(path) _rmdir(path)
 #else
-  #include <sys/stat.h>
-  #include <unistd.h>
-  #define tc_getpid()    getpid()
-  #define tc_mkdir(p)    mkdir(p, 0755)
-  #define tc_rmdir(p)    rmdir(p)
+#include <sys/stat.h>
+#include <unistd.h>
+#define sample_process_id() getpid()
+/* rwxr-xr-x without an octal literal, which C2y deprecates */
+#define sample_make_directory(path)                                            \
+  mkdir(path, S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)
+#define sample_remove_directory(path) rmdir(path)
 #endif
 
 /* ============================================================
    MATH TESTS - Basic assertions
    ============================================================ */
 
-TestResult test_addition_works(void* env) {
-    (void)env;
-    return tc_assert_equal_int(4, 2 + 2, "should equal 4");
+static TestResult test_addition_works(void) {
+  return tc_assert_equal_int(4, 2 + 2, "should equal 4");
 }
 
-TestResult test_string_length(void* env) {
-    (void)env;
-    return tc_assert_equal_size(5, strlen("hello"), "should be 5 chars");
+static TestResult test_string_length(void) {
+  return tc_assert_equal_size(5, strlen("hello"), "should be 5 chars");
 }
 
-TestResult test_positive_numbers(void* env) {
-    (void)env;
-    return tc_assert_true(5 > 0, "should be positive");
+static TestResult test_positive_numbers(void) {
+  return tc_assert_true(5 > 0, "should be positive");
 }
+
+static const Test math_tests[] = {
+    TC_TEST("addition works", test_addition_works),
+    TC_TEST("string length", test_string_length),
+    TC_TEST("positive numbers", test_positive_numbers),
+};
 
 /* ============================================================
-   VALIDATION TESTS - Combining assertions (error accumulation)
+   VALIDATION TESTS - Accumulate or short-circuit
    ============================================================ */
 
-TestResult test_validate_order(void* env) {
-    (void)env;
-    int total = 100;
-    int item_count = 3;
-    int has_customer = 1;
+/* Every check runs; all failures are reported. */
+static TestResult test_validate_order(void) {
+  int total = 100;
+  int item_count = 3;
+  bool has_customer = true;
+  TestResult result = tc_assert_true(total > 0, "total positive");
 
-    TestResult r = tc_assert_true(total > 0, "total positive");
-    r = tc_combine(r, tc_assert_true(item_count > 0, "has items"));
-    r = tc_combine(r, tc_assert_true(has_customer, "has customer"));
-    return r;
+  result = tc_combine(result, tc_assert_true(item_count > 0, "has items"));
+  result = tc_combine(result, tc_assert_true(has_customer, "has customer"));
+  return result;
 }
 
-/* Short-circuits on first failure */
-TestResult test_dependent_checks(void* env) {
-    (void)env;
-    int x = 42;
+/* Stops at the first check that does not pass. */
+static TestResult test_dependent_checks(void) {
+  int value = 42;
+  TestResult result = tc_assert_true(value > 0, "must be positive");
 
-    TestResult r = tc_assert_true(x > 0, "must be positive");
-    if (tc_is_fail(r)) return r;
-
-    r = tc_assert_true(x < 100, "must be under 100");
-    if (tc_is_fail(r)) return r;
-
-    return tc_assert_equal_int(42, x, "should be 42");
+  if (!tc_is_pass(result))
+    return result;
+  result = tc_assert_true(value < 100, "must be under 100");
+  if (!tc_is_pass(result))
+    return result;
+  return tc_assert_equal_int(42, value, "should be 42");
 }
 
-/* ============================================================
-   FAILURE DEMO - Shows structured error output
-   Uncomment to see expected/actual in output and XML
-   ============================================================ */
-
-/*
-TestResult test_intentional_failure(void* env) {
-    (void)env;
-    return tc_assert_equal_int(100, 42, "this will fail");
-}
-
-TestResult test_multiple_failures(void* env) {
-    (void)env;
-    TestResult r = tc_assert_equal_int(1, 2, "first check");
-    r = tc_combine(r, tc_assert_equal_str("hello", "world", "second check"));
-    r = tc_combine(r, tc_assert_true(0, "third check"));
-    return r;
-}
-*/
+static const Test validation_tests[] = {
+    TC_TEST("validate order (accumulate)", test_validate_order),
+    TC_TEST("dependent checks (short-circuit)", test_dependent_checks),
+};
 
 /* ============================================================
    SKIP TESTS - Conditional execution
    ============================================================ */
 
-TestResult test_posix_only(void* env) {
-    (void)env;
+static TestResult test_posix_only(void) {
 #ifdef _WIN32
-    int is_posix = 0;
+  bool is_posix = false;
 #else
-    int is_posix = 1;
+  bool is_posix = true;
 #endif
-    TestResult r = tc_skip_unless(is_posix, "POSIX only test");
-    if (tc_is_skip(r)) return r;
+  TestResult guard = tc_skip_unless(is_posix, "POSIX only test");
 
-    return tc_assert_true(1, "posix-specific logic");
+  if (!tc_is_pass(guard))
+    return guard;
+  return tc_assert_true(true, "posix-specific logic");
 }
 
-TestResult test_windows_only(void* env) {
-    (void)env;
+static TestResult test_windows_only(void) {
 #ifdef _WIN32
-    int is_windows = 1;
+  bool is_windows = true;
 #else
-    int is_windows = 0;
+  bool is_windows = false;
 #endif
-    TestResult r = tc_skip_unless(is_windows, "Windows only test");
-    if (tc_is_skip(r)) return r;
+  TestResult guard = tc_skip_unless(is_windows, "Windows only test");
 
-    return tc_assert_true(1, "windows-specific logic");
+  if (!tc_is_pass(guard))
+    return guard;
+  return tc_assert_true(true, "windows-specific logic");
 }
 
-TestResult test_skip_in_ci(void* env) {
-    (void)env;
-    int is_ci = (getenv("CI") != NULL);
+static TestResult test_skip_in_ci(void) {
+  TestResult guard = tc_skip_if(getenv("CI") != NULL, "too slow for CI");
 
-    TestResult r = tc_skip_if(is_ci, "too slow for CI");
-    if (tc_is_skip(r)) return r;
-
-    return tc_assert_true(1, "slow test logic here");
+  if (!tc_is_pass(guard))
+    return guard;
+  return tc_assert_true(true, "slow test logic here");
 }
+
+static const Test skip_tests[] = {
+    TC_TEST("posix only", test_posix_only),
+    TC_TEST("windows only", test_windows_only),
+    TC_TEST("skip in CI", test_skip_in_ci),
+    TC_SKIP_TEST("not implemented", "waiting for feature X"),
+};
 
 /* ============================================================
-   COLLECTION TESTS
+   COLLECTION TESTS - Any element type
    ============================================================ */
 
-TestResult test_collection_contains(void* env) {
-    (void)env;
-    int arr[] = {1, 2, 3, 4, 5};
-    int len = 5;
+static TestResult test_collection_contains(void) {
+  static const int numbers[] = {1, 2, 3, 4, 5};
+  int present = 3;
+  int absent = 99;
+  TcArray items = TC_ARRAY(numbers);
+  TestResult result = tc_assert_not_empty(items, "should have elements");
 
-    TestResult r = tc_assert_not_empty_int(arr, len, "should have elements");
-    r = tc_combine(r, tc_assert_len(5, len, "should have 5 elements"));
-    r = tc_combine(r, tc_assert_contains_int(3, arr, len, "should contain 3"));
-    r = tc_combine(r, tc_assert_not_contains_int(99, arr, len, "should not contain 99"));
-    return r;
+  result = tc_combine(result, tc_assert_count(5, items, "should have 5"));
+  result = tc_combine(
+      result, tc_assert_contains(&present, items, tc_compare_int, "has 3"));
+  result = tc_combine(
+      result, tc_assert_not_contains(&absent, items, tc_compare_int, "no 99"));
+  return result;
 }
 
-TestResult test_empty_collection(void* env) {
-    (void)env;
-    int* arr = NULL;
-    return tc_assert_empty_int(arr, 0, "should be empty");
+static TestResult test_collection_order_free(void) {
+  static const int listed[] = {3, 1, 2, 2};
+  static const int shuffled[] = {2, 3, 2, 1};
+  static const int some[] = {1, 3};
+  TestResult result =
+      tc_assert_elements_match(TC_ARRAY(listed), TC_ARRAY(shuffled),
+                               tc_compare_int, "same elements, any order");
+
+  return tc_combine(result, tc_assert_subset(TC_ARRAY(some), TC_ARRAY(listed),
+                                             tc_compare_int, "is a subset"));
 }
+
+static TestResult test_collection_strings(void) {
+  static const char *const names[] = {"ada", "grace", "linus"};
+  const char *wanted = "grace";
+
+  return tc_assert_contains(&wanted, TC_ARRAY(names), tc_compare_string,
+                            "has grace");
+}
+
+static TestResult test_empty_collection(void) {
+  return tc_assert_empty(tc_array(NULL, 0, sizeof(int)), "should be empty");
+}
+
+static const Test collection_tests[] = {
+    TC_TEST("contains and count", test_collection_contains),
+    TC_TEST("order-free match and subset", test_collection_order_free),
+    TC_TEST("strings", test_collection_strings),
+    TC_TEST("empty collection", test_empty_collection),
+};
 
 /* ============================================================
-   NUMERIC COMPARISON TESTS
+   NUMERIC, STRING AND POINTER TESTS
    ============================================================ */
 
-TestResult test_numeric_comparisons(void* env) {
-    (void)env;
-    TestResult r = tc_assert_greater_int(10, 5, "10 > 5");
-    r = tc_combine(r, tc_assert_less_int(3, 7, "3 < 7"));
-    r = tc_combine(r, tc_assert_greater_or_equal_int(5, 5, "5 >= 5"));
-    r = tc_combine(r, tc_assert_less_or_equal_int(5, 5, "5 <= 5"));
-    return r;
+static TestResult test_numeric_comparisons(void) {
+  TestResult result = tc_assert_greater_int(10, 5, "10 > 5");
+
+  result = tc_combine(result, tc_assert_less_int(3, 7, "3 < 7"));
+  result = tc_combine(result, tc_assert_greater_or_equal_int(5, 5, "5 >= 5"));
+  result = tc_combine(result, tc_assert_less_or_equal_int(5, 5, "5 <= 5"));
+  return result;
 }
 
-TestResult test_floating_point(void* env) {
-    (void)env;
-    double pi = 3.14159;
-    double calculated = 22.0 / 7.0;
-
-    return tc_assert_in_delta(pi, calculated, 0.01, "close to pi");
+static TestResult test_floating_point(void) {
+  return tc_assert_in_delta(3.14159, 22.0 / 7.0, 0.01, "close to pi");
 }
+
+static TestResult test_strings(void) {
+  TestResult result = tc_assert_equal_str("hello", "hello", "strings match");
+
+  return tc_combine(
+      result, tc_assert_not_equal_str("hello", "world", "different strings"));
+}
+
+static TestResult test_pointers(void) {
+  int value = 42;
+  const char *missing = NULL;
+  TestResult result = tc_assert_equal_ptr(&value, &value, "same pointer");
+
+  result = tc_combine(
+      result, tc_assert_not_equal_ptr(&value, NULL, "different pointers"));
+  result = tc_combine(result, tc_assert_nil(missing, "should be null"));
+  result = tc_combine(result, tc_assert_not_nil(&value, "should not be null"));
+  return result;
+}
+
+static const Test value_tests[] = {
+    TC_TEST("numeric comparisons", test_numeric_comparisons),
+    TC_TEST("floating point delta", test_floating_point),
+    TC_TEST("strings", test_strings),
+    TC_TEST("pointers and nil", test_pointers),
+};
 
 /* ============================================================
-   STRING TESTS
-   ============================================================ */
-
-TestResult test_string_equality(void* env) {
-    (void)env;
-    const char* expected = "hello";
-    const char* actual = "hello";
-    return tc_assert_equal_str(expected, actual, "strings match");
-}
-
-TestResult test_string_not_equal(void* env) {
-    (void)env;
-    return tc_assert_not_equal_str("hello", "world", "different strings");
-}
-
-/* ============================================================
-   NIL/NULL TESTS
-   ============================================================ */
-
-TestResult test_nil_checking(void* env) {
-    (void)env;
-    const char* valid = "hello";
-    const char* empty = NULL;
-
-    TestResult r = tc_assert_not_nil(valid, "should not be null");
-    r = tc_combine(r, tc_assert_nil(empty, "should be null"));
-    return r;
-}
-
-/* ============================================================
-   POINTER TESTS
-   ============================================================ */
-
-TestResult test_pointer_equality(void* env) {
-    (void)env;
-    int x = 42;
-    int* p1 = &x;
-    int* p2 = &x;
-    int* p3 = NULL;
-
-    TestResult r = tc_assert_equal_ptr(p1, p2, "same pointer");
-    r = tc_combine(r, tc_assert_not_equal_ptr(p1, p3, "different pointers"));
-    return r;
-}
-
-/* ============================================================
-   DATA-DRIVEN TESTS
-   ============================================================ */
-
-TestResult test_double_2(void* env)   { (void)env; return tc_assert_equal_int(4,   2 * 2,   "2 * 2 = 4"); }
-TestResult test_double_5(void* env)   { (void)env; return tc_assert_equal_int(10,  5 * 2,   "5 * 2 = 10"); }
-TestResult test_double_10(void* env)  { (void)env; return tc_assert_equal_int(20,  10 * 2,  "10 * 2 = 20"); }
-TestResult test_double_0(void* env)   { (void)env; return tc_assert_equal_int(0,   0 * 2,   "0 * 2 = 0"); }
-TestResult test_double_neg(void* env) { (void)env; return tc_assert_equal_int(-10, -5 * 2,  "-5 * 2 = -10"); }
-
-/* ============================================================
-   FILE TESTS - Cross-platform setup/teardown
+   DATA-DRIVEN TESTS - One function, many cases
    ============================================================ */
 
 typedef struct {
-    char temp_dir[256];
-    char temp_file[512];
-} FileEnv;
+  int input;
+  int expected;
+} DoublingCase;
 
-static FileEnv file_env;
+static const DoublingCase doubling_cases[] = {
+    {2, 4}, {5, 10}, {10, 20}, {0, 0}, {-5, -10},
+};
 
-int file_tests_setup(void** env) {
+static TestResult test_doubles(TestContext context) {
+  const DoublingCase *doubling_case = (const DoublingCase *)context.case_data;
+  return tc_assert_equal_int(doubling_case->expected, doubling_case->input * 2,
+                             "should double");
+}
+
+static const Test doubling_tests[] = {
+    TC_TEST_CASE("2 * 2 = 4", test_doubles, &doubling_cases[0]),
+    TC_TEST_CASE("5 * 2 = 10", test_doubles, &doubling_cases[1]),
+    TC_TEST_CASE("10 * 2 = 20", test_doubles, &doubling_cases[2]),
+    TC_TEST_CASE("0 * 2 = 0", test_doubles, &doubling_cases[3]),
+    TC_TEST_CASE("-5 * 2 = -10", test_doubles, &doubling_cases[4]),
+};
+
+/* ============================================================
+   FILE TESTS - Setup and teardown
+   ============================================================ */
+
+typedef struct {
+  char directory[256];
+  char file_path[512];
+} FileEnvironment;
+
+static FileEnvironment file_environment;
+
+static SetupResult file_tests_setup(void) {
 #ifdef _WIN32
-    const char* tmp = getenv("TEMP");
-    if (!tmp) tmp = getenv("TMP");
-    if (!tmp) tmp = ".";
-    snprintf(file_env.temp_dir, sizeof(file_env.temp_dir),
-             "%s\\testcracks_%d", tmp, tc_getpid());
+  const char *temporary = getenv("TEMP") ? getenv("TEMP") : ".";
+  const char *separator = "\\";
 #else
-    snprintf(file_env.temp_dir, sizeof(file_env.temp_dir),
-             "/tmp/testcracks_%d", tc_getpid());
+  const char *temporary = "/tmp";
+  const char *separator = "/";
 #endif
+  SetupResult failed = {-1, NULL};
+  SetupResult ready = {0, &file_environment};
 
-    if (tc_mkdir(file_env.temp_dir) != 0) {
-        return -1;
-    }
-
-#ifdef _WIN32
-    snprintf(file_env.temp_file, sizeof(file_env.temp_file),
-             "%s\\test.txt", file_env.temp_dir);
-#else
-    snprintf(file_env.temp_file, sizeof(file_env.temp_file),
-             "%s/test.txt", file_env.temp_dir);
-#endif
-
-    *env = &file_env;
-    printf("  [setup] Created temp dir: %s\n", file_env.temp_dir);
-    return 0;
+  snprintf(file_environment.directory, sizeof(file_environment.directory),
+           "%s%stestcracks_%d", temporary, separator, (int)sample_process_id());
+  if (sample_make_directory(file_environment.directory) != 0)
+    return failed;
+  snprintf(file_environment.file_path, sizeof(file_environment.file_path),
+           "%s%stest.txt", file_environment.directory, separator);
+  return ready;
 }
 
-void file_tests_teardown(void* env) {
-    FileEnv* e = (FileEnv*)env;
-    remove(e->temp_file);
-    tc_rmdir(e->temp_dir);
-    printf("  [teardown] Cleaned up temp dir\n");
+static void file_tests_teardown(void *environment) {
+  FileEnvironment *files = (FileEnvironment *)environment;
+  remove(files->file_path);
+  sample_remove_directory(files->directory);
 }
 
-TestResult test_can_create_file(void* env) {
-    FileEnv* e = (FileEnv*)env;
-
-    FILE* f = fopen(e->temp_file, "w");
-    if (!f) return tc_fail("could not create file");
-
-    fprintf(f, "hello");
-    fclose(f);
-
-    FILE* check = fopen(e->temp_file, "r");
-    if (!check) return tc_fail("file should exist");
-    fclose(check);
-
-    return tc_pass();
+static TestResult write_text(const char *path, const char *mode,
+                             const char *text) {
+  FILE *file = fopen(path, mode);
+  if (file == NULL)
+    return tc_fail_with("could not open file", path, "fopen failed");
+  fputs(text, file);
+  return fclose(file) == 0 ? tc_pass() : tc_fail("could not close file");
 }
 
-TestResult test_can_read_file(void* env) {
-    FileEnv* e = (FileEnv*)env;
-
-    FILE* f = fopen(e->temp_file, "w");
-    if (!f) return tc_fail("could not create file");
-    fprintf(f, "hello");
-    fclose(f);
-
-    char buf[64] = {0};
-    f = fopen(e->temp_file, "r");
-    if (!f) return tc_fail("could not open file");
-    fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-
-    return tc_assert_equal_str("hello", buf, "should read content");
+static TestResult read_text(const char *path, char *buffer, size_t capacity) {
+  FILE *file = fopen(path, "r");
+  size_t length;
+  if (file == NULL)
+    return tc_fail_with("could not open file", path, "fopen failed");
+  length = fread(buffer, 1, capacity - 1, file);
+  buffer[length] = '\0';
+  fclose(file);
+  return tc_pass();
 }
 
-TestResult test_can_append_file(void* env) {
-    FileEnv* e = (FileEnv*)env;
+static TestResult test_can_write_and_read(TestContext context) {
+  FileEnvironment *files = (FileEnvironment *)context.environment;
+  char content[64];
+  TestResult result = write_text(files->file_path, "w", "hello");
 
-    FILE* f = fopen(e->temp_file, "w");
-    if (!f) return tc_fail("could not create file");
-    fprintf(f, "hello");
-    fclose(f);
-
-    f = fopen(e->temp_file, "a");
-    if (!f) return tc_fail("could not open for append");
-    fprintf(f, " world");
-    fclose(f);
-
-    char buf[64] = {0};
-    f = fopen(e->temp_file, "r");
-    if (!f) return tc_fail("could not open file");
-    fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-
-    return tc_assert_equal_str("hello world", buf, "should read appended content");
+  if (!tc_is_pass(result))
+    return result;
+  result = read_text(files->file_path, content, sizeof(content));
+  if (!tc_is_pass(result))
+    return result;
+  return tc_assert_equal_str("hello", content, "should read content");
 }
+
+static TestResult test_can_append(TestContext context) {
+  FileEnvironment *files = (FileEnvironment *)context.environment;
+  char content[64];
+  TestResult result = write_text(files->file_path, "w", "hello");
+
+  if (tc_is_pass(result))
+    result = write_text(files->file_path, "a", " world");
+  if (tc_is_pass(result))
+    result = read_text(files->file_path, content, sizeof(content));
+  if (!tc_is_pass(result))
+    return result;
+  return tc_assert_equal_str("hello world", content, "should append");
+}
+
+static const Test file_tests[] = {
+    TC_TEST_WITH("can write and read", test_can_write_and_read),
+    TC_TEST_WITH("can append", test_can_append),
+    TC_SKIP_TEST("performance test", "too slow for regular runs"),
+};
 
 /* ============================================================
    MAIN
    ============================================================ */
 
-int main(int argc, char** argv) {
+static const Suite all_suites[] = {
+    TC_SUITE("Math Tests", math_tests),
+    TC_SUITE("Validation Tests", validation_tests),
+    TC_SUITE("Skip Tests", skip_tests),
+    TC_SUITE("Collection Tests", collection_tests),
+    TC_SUITE("Value Tests", value_tests),
+    TC_SUITE("Data-Driven Tests", doubling_tests),
+    TC_SUITE_WITH("File Operations", file_tests_setup, file_tests_teardown,
+                  file_tests),
+};
 
-    Suite math_suite = tc_suite("Math Tests", (Test[]){
-        {"addition works", test_addition_works},
-        {"string length", test_string_length},
-        {"positive numbers", test_positive_numbers},
-        {0}
-    });
-
-    Suite validation_suite = tc_suite("Validation Tests", (Test[]){
-        {"validate order (accumulate)", test_validate_order},
-        {"dependent checks (short-circuit)", test_dependent_checks},
-        /* Uncomment to see failure output:
-        {"intentional failure", test_intentional_failure},
-        {"multiple failures", test_multiple_failures},
-        */
-        {0}
-    });
-
-    Suite skip_suite = tc_suite("Skip Tests", (Test[]){
-        {"posix only", test_posix_only},
-        {"windows only", test_windows_only},
-        {"skip in CI", test_skip_in_ci},
-        tc_skip_test("not implemented", "waiting for feature X"),
-        {0}
-    });
-
-    Suite collection_suite = tc_suite("Collection Tests", (Test[]){
-        {"contains and length", test_collection_contains},
-        {"empty collection", test_empty_collection},
-        {0}
-    });
-
-    Suite numeric_suite = tc_suite("Numeric Tests", (Test[]){
-        {"comparisons", test_numeric_comparisons},
-        {"floating point delta", test_floating_point},
-        {0}
-    });
-
-    Suite string_suite = tc_suite("String Tests", (Test[]){
-        {"equality", test_string_equality},
-        {"not equal", test_string_not_equal},
-        {0}
-    });
-
-    Suite nil_suite = tc_suite("Nil/Pointer Tests", (Test[]){
-        {"nil checking", test_nil_checking},
-        {"pointer equality", test_pointer_equality},
-        {0}
-    });
-
-    Suite data_suite = tc_suite("Data-Driven Tests", (Test[]){
-        {"2 * 2 = 4", test_double_2},
-        {"5 * 2 = 10", test_double_5},
-        {"10 * 2 = 20", test_double_10},
-        {"0 * 2 = 0", test_double_0},
-        {"-5 * 2 = -10", test_double_neg},
-        {0}
-    });
-
-    Suite file_suite = tc_suite_with("File Operations",
-        file_tests_setup,
-        file_tests_teardown,
-        (Test[]){
-            {"can create file", test_can_create_file},
-            {"can read file", test_can_read_file},
-            {"can append file", test_can_append_file},
-            tc_skip_test("performance test", "too slow for regular runs"),
-            {0}
-        }
-    );
-
-    Suite* all_suites[] = {
-        &math_suite,
-        &validation_suite,
-        &skip_suite,
-        &collection_suite,
-        &numeric_suite,
-        &string_suite,
-        &nil_suite,
-        &data_suite,
-        &file_suite,
-        NULL
-    };
-
-    return tc_main(argc, argv, all_suites);
+int main(int argc, char **argv) {
+  SuiteList suites = TC_LIST(all_suites);
+  return tc_main(argc, argv, suites);
 }

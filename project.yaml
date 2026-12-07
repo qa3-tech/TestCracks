@@ -1,14 +1,16 @@
 project:
   name: testcracks
-  language: c
-  standard: c99
+  language: [c]
 
 compiler:
   flags:
+    - "-std=c99"
     - "-Wall"
     - "-Wextra"
     - "-pedantic"
+    - "-pthread"
     - "-g"
+    - "-MMD" # rebuild when headers change
   defines: []
   compiler_path: gcc
 
@@ -18,23 +20,49 @@ source_groups:
       - "src/"
     include_dirs:
       - "include/"
-    flags: []
-    defines: []
 
   - name: examples
     source_dirs:
       - "examples/"
     include_dirs:
       - "include/"
-    flags: []
-    defines: []
+
+  - name: tests
+    source_dirs:
+      - "tests/"
+    include_dirs:
+      - "include/"
+
+targets:
+  - name: testcracks
+    type: static
+    source_groups: [library]
+
+  - name: testcracks_tests
+    source_groups: [tests]
+    link_targets: [testcracks]
+
+  - name: sample_tests
+    source_groups: [examples]
+    link_targets: [testcracks]
 
 dependencies:
   external_includes: []
 
 build:
-  output_dir: "build/"
+  output_dir: "build"
   exclude_patterns:
     - "build/"
     - "*.o"
     - ".git/"
+  linker:
+    flags:
+      - "-pthread"
+      - "-lm"
+  modes:
+    debug:
+      output_dir: "build/debug"
+      extra_flags: ["-O0"]
+    release:
+      output_dir: "build/release"
+      extra_flags: ["-O2"]

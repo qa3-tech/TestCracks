@@ -1,0 +1,72 @@
+tasks:
+  build:
+    usage: Build the sample and self-test binaries into build/
+    options:
+      cc:
+        usage: C compiler
+        environment: CC
+        default: gcc
+      standard:
+        usage: C standard
+        default: c99
+    run:
+      - mkdir -p build
+      - ${cc} -std=${standard} -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Werror -g -pthread -Iinclude -o build/sample_tests examples/sample_tests.c src/testcracks.c -lm
+      - ${cc} -std=${standard} -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Werror -g -pthread -Iinclude -o build/testcracks_tests tests/*.c src/testcracks.c -lm
+
+  test:
+    usage: Build, then run the self-tests and the sample
+    run:
+      - task:
+          name: build
+      - ./build/testcracks_tests
+      - ./build/testcracks_tests --parallel
+      - ./build/sample_tests
+
+  sanitize:
+    usage: Run the self-tests and sample under address and undefined-behavior sanitizers
+    options:
+      cc:
+        usage: C compiler
+        environment: CC
+        default: gcc
+    run:
+      - mkdir -p build
+      - ${cc} -std=c11 -g -fsanitize=address,undefined -fno-omit-frame-pointer -pthread -Iinclude -o build/testcracks_tests_sanitized tests/*.c src/testcracks.c -lm
+      - ${cc} -std=c11 -g -fsanitize=address,undefined -fno-omit-frame-pointer -pthread -Iinclude -o build/sample_tests_sanitized examples/sample_tests.c src/testcracks.c -lm
+      - ./build/testcracks_tests_sanitized --parallel
+      - ./build/sample_tests_sanitized --parallel
+
+  tsan:
+    usage: Run the self-tests and sample under the thread sanitizer (fails on any data race)
+    options:
+      cc:
+        usage: C compiler
+        environment: CC
+        default: gcc
+    run:
+      - mkdir -p build
+      - ${cc} -std=c11 -g -fsanitize=thread -pthread -Iinclude -o build/testcracks_tests_tsan tests/*.c src/testcracks.c -lm
+      - ${cc} -std=c11 -g -fsanitize=thread -pthread -Iinclude -o build/sample_tests_tsan examples/sample_tests.c src/testcracks.c -lm
+      - ./build/testcracks_tests_tsan --parallel
+      - ./build/sample_tests_tsan --parallel
+
+  clean:
+    usage: Remove build artifacts
+    run:
+      - rm -rf build testcracks-*.tar.xz
+
+  dist:
+    usage: Package the library as testcracks-<version>.tar.xz
+    options:
+      version:
+        usage: Release version
+        environment: RELEASE_VERSION
+        default: "0.0.0"
+    run:
+      - task:
+          name: clean
+      - mkdir -p testcracks-${version}
+      - cp -r include src examples tests LICENSE readme.adoc testcracks-${version}/
+      - tar -cJf testcracks-${version}.tar.xz testcracks-${version}
+      - rm -rf testcracks-${version}

@@ -11,22 +11,25 @@ toc::[]
 
 == Philosophy
 
-* *Pure Functions*: Tests are functions that return results, not side effects
-* *Explicit Error Flow*: Errors are values, not exceptions or aborts
-* *Composability*: Tests compose using `tc_combine` — accumulate or short-circuit
-* *No Magic*: Setup/teardown is explicit data flow, not hidden framework behavior
-* *Minimal*: Two files (~1000 LOC total), zero dependencies
+* *Pure functions*: a test takes a context and returns a `TestResult`
+* *Explicit error flow*: failures are values, not exceptions or aborts
+* *Composition*: `tc_combine` collects every error; an early return stops at the first
+* *No magic*: setup and teardown are explicit data flow
+* *Nothing fails quietly*: overflowing errors are counted, cut text ends with `...`, a filter that matches nothing exits 1
+* *Minimal*: two files, no dependencies beyond the C library and threads
 
 == Features
 
-* Two-file library — drop `testcracks.h` and `testcracks.c` into your project
-* Structured errors with expected/actual values
+* Two-file library: drop `testcracks.h` and `testcracks.c` into your project
+* Structured errors with expected and actual values
 * Error accumulation (`tc_combine`) or short-circuit (early return)
-* Suite-level setup/teardown with typed environments
-* Skip directives (`tc_skip_if`, `tc_skip_unless`, `tc_skip_test`)
-* JUnit XML output for CI integration
-* CLI filtering (`--suite`, `--test`, `--match`)
-* ANSI colored output (optional)
+* Suite setup and teardown with a typed environment; setup may fail
+* Data-driven tests: one function, many cases
+* Collection assertions for any element type
+* Skips (`tc_skip_if`, `tc_skip_unless`, `TC_SKIP_TEST`)
+* `--parallel`, `--slow`, `--junit` and an editor `--list` format, matching https://github.com/qa3-tech/TestTracks[TestTracks] and https://github.com/qa3-tech/TestFerrum[TestFerrum]
+* Monotonic timing, with an injectable clock for deterministic checks
+* Colors only when writing to a terminal
 * Cross-platform: Linux, macOS, BSD, Windows (MSVC, MinGW), embedded
 
 == Compatibility
@@ -35,55 +38,45 @@ toc::[]
 |===
 |Requirement |Minimum
 
-|C Standard |C99
-|C++ Standard |Any (has `extern "C"` guards)
-|===
-
-[cols="1,1"]
-|===
-|Platform |Status
-
-|Linux (GCC, Clang) |✓ Full
-|macOS (Clang) |✓ Full
-|BSD |✓ Full
-|Windows MSVC |✓ Full
-|Windows MinGW |✓ Full
-|Embedded |✓ Full
+|C standard |C99 (C23 recommended)
+|C++ |Any (has `extern "C"` guards)
+|Threads |POSIX threads or Win32; define `TC_NO_THREADS` to build without
 |===
 
 == Quick Start
 
 === 1. Add to Project
 
-Copy `testcracks.h` and `testcracks.c` into your project.
+Copy `include/testcracks.h` and `src/testcracks.c` into your project.
 
-=== 2. Create Test File
+=== 2. Write Tests
 
 [source,c]
 ----
 #include "testcracks.h"
 
-TestResult test_addition(void* env) {
-    (void)env;
+static TestResult test_addition(void) {
     return tc_assert_equal_int(4, 2 + 2, "should add");
 }
 
-TestResult test_validation(void* env) {
-    (void)env;
-    TestResult r = tc_assert_true(5 > 0, "positive");
-    r = tc_combine(r, tc_assert_true(5 < 10, "less than 10"));
-    return r;  /* both errors reported if both fail */
+static TestResult test_validation(void) {
+    TestResult result = tc_assert_true(5 > 0, "positive");
+    result = tc_combine(result, tc_assert_true(5 < 10, "less than 10"));
+    return result; /* both errors reported if both fail */
 }
 
-int main(int argc, char** argv) {
-    Suite math = tc_suite("Math", (Test[]){
-        {"addition", test_addition},
-        {"validation", test_validation},
-        {0}
-    });
+static const Test math_tests[] = {
+    TC_TEST("addition", test_addition),
+    TC_TEST("validation", test_validation),
+};
 
-    Suite* all[] = {&math, NULL};
-    return tc_main(argc, argv, all);
+static const Suite all_suites[] = {
+    TC_SUITE("Math", math_tests),
+};
+
+int main(int argc, char **argv) {
+    SuiteList suites = TC_LIST(all_suites);
+    return tc_main(argc, argv, suites);
 }
 ----
 
@@ -91,8 +84,8 @@ int main(int argc, char** argv) {
 
 [source,bash]
 ----
-# Linux/macOS
-gcc -std=c99 -o tests my_tests.c testcracks.c -lm
+# Linux, macOS, BSD
+cc -std=c99 -pthread -o tests my_tests.c testcracks.c -lm
 ./tests
 
 # Windows MSVC
@@ -100,255 +93,321 @@ cl /W4 my_tests.c testcracks.c
 my_tests.exe
 ----
 
-== CLI Options
+== Command Line Options
+
+[cols="1,2"]
+|===
+|Option |Effect
+
+|_(none)_ |Run all suites sequentially
+|`--suite <name>` |Run one suite (exact name)
+|`--test <suite> <test>` |Run one test (exact names)
+|`--match <pattern>` |Run tests whose name contains the pattern
+|`--parallel` |Run suites in parallel; tests within a suite stay in order
+|`--junit <file>` |Write one JUnit XML report in place of console output (alias: `--xml`)
+|`--slow <ms>` |Mark tests slower than `<ms>` milliseconds and count them in the summary
+|`--list` |Print suites and tests with source locations, for editors
+|`--help`, `-h` |Show help
+|===
+
+Flags combine: `--parallel --suite "Math" --junit results.xml` works. The exit code is 1 when a test fails or errors, when an argument is invalid, or when no test matches the filter.
+
+=== Output
 
 ----
-Usage: ./tests [options]
+=== Math (3 ms) ===
+✓ adds (0.01 ms)
+○ later (skipped: not ready)
+✕ breaks (2 ms [slow])
+  sum
+    Expected: 4
+    Actual:   5
 
-Options:
-  --help                  Show help
-  --list                  List all tests
-  --suite "name"          Run specific suite
-  --test "suite" "test"   Run specific test
-  --match "pattern"       Run tests matching pattern
-  --xml "file"            Output results as JUnit XML
+1/3 passed, 1 failed, 1 skipped, 0 errored (Total: 3 ms), 1 slow (> 1 ms)
 ----
 
-=== Examples
+=== `--list` Format
 
-[source,bash]
+Fields are tab-separated; tabs, newlines, carriage returns and backslashes inside names are escaped as `\t`, `\n`, `\r` and `\\`.
+
 ----
-./tests                              # Run all tests
-./tests --suite "Math"               # Run one suite
-./tests --test "Math" "addition"     # Run one test
-./tests --match "valid"              # Run matching tests
-./tests --xml results.xml            # JUnit XML for CI
-./tests --list                       # List all tests
+testcracks-list 1
+suite	<suite>	<file>	<line>
+test	<suite>	<test>	<file>	<line>
+error	<suite>	<message>
 ----
+
+The first line names the format version. `error` lines report duplicate suite or test names. `TC_TEST` and `TC_SUITE` record `__FILE__` and `__LINE__`; entries written without them list an empty file and line 0.
+
+== Core Concepts
+
+=== Results
+
+[source,c]
+----
+typedef enum { TC_PASS, TC_FAIL, TC_SKIP, TC_ERROR } ResultTag;
+
+typedef struct {
+    ResultTag tag;
+    int error_count;
+    int dropped_error_count; /* errors beyond TC_MAX_ERRORS */
+    TestError errors[TC_MAX_ERRORS];
+} TestResult;
+----
+
+Build results with `tc_pass()`, `tc_fail(message)`, `tc_fail_with(message, expected, actual)` and `tc_skip(reason)`. `TC_ERROR` marks tests that could not run because suite setup failed.
+
+=== Combine and Short-Circuit
+
+`tc_combine` keeps every error. Error outranks Fail, Fail outranks Skip, and Skip outranks Pass, so a skip never hides a failure.
+
+[source,c]
+----
+/* Accumulate: every check runs */
+TestResult result = tc_assert_true(total > 0, "total positive");
+result = tc_combine(result, tc_assert_true(count > 0, "has items"));
+return result;
+
+/* Short-circuit: stop at the first check that does not pass */
+TestResult result = tc_assert_not_nil(user, "user exists");
+if (!tc_is_pass(result))
+    return result;
+return tc_assert_equal_str("alice", user->name, "name matches");
+----
+
+=== Tests and Suites
+
+[source,c]
+----
+typedef struct { void *environment; const void *case_data; } TestContext;
+typedef TestResult (*CheckFn)(void);                 /* TC_TEST */
+typedef TestResult (*TestFn)(TestContext context);   /* TC_TEST_WITH, TC_TEST_CASE */
+
+static const Test tests[] = {
+    TC_TEST("name", check),                          /* needs nothing */
+    TC_TEST_WITH("name", function),                  /* reads context.environment */
+    TC_TEST_CASE("name", function, &case_data),      /* reads context.case_data */
+    TC_SKIP_TEST("name", "reason"),
+};
+
+static const Suite suites[] = {
+    TC_SUITE("Name", tests),
+    TC_SUITE_WITH("Name", setup, teardown, tests),
+};
+----
+
+Designated initializers work too, without a source location: `{ .name = "name", .check = check }` or `{ .name = "name", .with_context = function }` for a test (set exactly one; a test with both or neither fails), `{ .name = "Name", .tests = TC_LIST(tests) }` for a suite.
+
+== Setup and Teardown
+
+Setup runs once before the suite's selected tests and returns a `SetupResult`: a status and the environment. Each test reads it from `context.environment`; teardown receives it after the last test.
+
+[source,c]
+----
+typedef struct { Connection *connection; } Database;
+
+static Database database;
+
+static SetupResult database_setup(void) {
+    SetupResult result = {0, &database};
+    database.connection = open_database();
+    if (database.connection == NULL)
+        result.status = -1;
+    return result;
+}
+
+static void database_teardown(void *environment) {
+    close_database(((Database *)environment)->connection);
+}
+
+static TestResult test_query(TestContext context) {
+    Database *opened = (Database *)context.environment;
+    return tc_assert_equal_int(1, query(opened->connection, "SELECT 1"), "query works");
+}
+
+static const Test database_tests[] = { TC_TEST_WITH("can query", test_query) };
+
+static const Suite suites[] = {
+    TC_SUITE_WITH("Database", database_setup, database_teardown, database_tests),
+};
+----
+
+* When setup returns a non-zero status, every selected test in the suite is reported as errored and teardown does not run.
+* When the filter selects no test from a suite, setup never runs.
+* Under `--parallel`, setup, tests and teardown all run on the suite's own thread.
+
+== Data-Driven Tests
+
+One function serves many cases through `context.case_data`:
+
+[source,c]
+----
+typedef struct { int input; int expected; } DoublingCase;
+
+static const DoublingCase cases[] = { {2, 4}, {5, 10}, {-5, -10} };
+
+static TestResult test_doubles(TestContext context) {
+    const DoublingCase *doubling = (const DoublingCase *)context.case_data;
+    return tc_assert_equal_int(doubling->expected, doubling->input * 2, "doubles");
+}
+
+static const Test doubling_tests[] = {
+    TC_TEST_CASE("2 * 2 = 4", test_doubles, &cases[0]),
+    TC_TEST_CASE("5 * 2 = 10", test_doubles, &cases[1]),
+    TC_TEST_CASE("-5 * 2 = -10", test_doubles, &cases[2]),
+};
+----
+
+To build tests in a loop, fill a `Test` array in `main` and point a suite at it with `(TestList){tests, count}`.
+
+== Collections
+
+Collection assertions take a `TcArray` view and a comparison function shaped like the one `qsort` takes:
+
+[source,c]
+----
+static const int numbers[] = {3, 1, 2};
+static const int sorted[] = {1, 2, 3};
+int wanted = 2;
+
+tc_assert_contains(&wanted, TC_ARRAY(numbers), tc_compare_int, "has 2");
+tc_assert_elements_match(TC_ARRAY(numbers), TC_ARRAY(sorted), tc_compare_int, "same elements");
+tc_assert_empty(tc_array(pointer, count, sizeof(int)), "no items"); /* for pointers */
+----
+
+Built-in comparisons: `tc_compare_int`, `tc_compare_long`, `tc_compare_size`, `tc_compare_double`, `tc_compare_string` (elements are `const char *`). A `TcArray` with `NULL` items and a non-zero count fails instead of crashing.
+
+== Running from Your Own Code
+
+`tc_main` covers the command line. The pieces underneath are pure functions you can call and test:
+
+[source,c]
+----
+TcCommand command = tc_parse_args(argc - 1, argv + 1);
+
+size_t test_count = tc_count_tests(suites);
+/* caller-owned buffers: one outcome per test, one per suite */
+tc_run_suites(suites, command.filter, tc_system_clock, command.parallel,
+              test_outcomes, test_count, suite_outcomes, suites.count);
+
+RunSummary summary = tc_summarize(suite_outcomes, suites.count);
+tc_write_junit(stream, suite_outcomes, suites.count);
+----
+
+`tc_run_suites` returns false, running nothing, when a buffer is too small. Pass your own `TcClock` for deterministic durations.
 
 == API Reference
 
-=== Result Constructors
+=== Results
 
-[source,c]
-----
-TestResult tc_pass(void);
-TestResult tc_fail(const char* msg);
-TestResult tc_fail_with(const char* msg, const char* expected, const char* actual);
-TestResult tc_skip(const char* reason);
-----
+[cols="1,2"]
+|===
+|Function |Purpose
 
-=== Result Predicates
-
-[source,c]
-----
-int tc_is_pass(TestResult r);
-int tc_is_fail(TestResult r);
-int tc_is_skip(TestResult r);
-----
-
-=== Composition
-
-[source,c]
-----
-TestResult tc_combine(TestResult a, TestResult b);  /* accumulates errors */
-----
-
-=== Skip Guards
-
-[source,c]
-----
-TestResult tc_skip_if(int cond, const char* reason);
-TestResult tc_skip_unless(int cond, const char* reason);
-----
+|`tc_pass()` |Passing result
+|`tc_fail(message)` |Failure with a message
+|`tc_fail_with(message, expected, actual)` |Failure with expected and actual values
+|`tc_skip(reason)` |Skipped result
+|`tc_is_pass`, `tc_is_fail`, `tc_is_skip` |Predicates
+|`tc_combine(first, second)` |Keep both results' errors
+|`tc_skip_if(condition, reason)`, `tc_skip_unless(condition, reason)` |Skip guards
+|===
 
 === Assertions
 
-==== Boolean
+[cols="1,2"]
+|===
+|Group |Functions
 
-[source,c]
-----
-tc_assert_true(cond, msg)
-tc_assert_false(cond, msg)
-----
+|Boolean |`tc_assert_true`, `tc_assert_false`
+|Equality |`tc_assert_equal_{int,long,size,double,str,ptr}` and `tc_assert_not_equal_*`
+|Nil |`tc_assert_nil`, `tc_assert_not_nil`
+|Numeric |`tc_assert_{greater,greater_or_equal,less,less_or_equal}_{int,double}`, `tc_assert_in_delta`
+|Collections |`tc_assert_empty`, `tc_assert_not_empty`, `tc_assert_count`, `tc_assert_contains`, `tc_assert_not_contains`, `tc_assert_subset`, `tc_assert_not_subset`, `tc_assert_elements_match`
+|===
 
-==== Equality (by type)
+Regular-expression assertions are left out: C has no portable regex library (POSIX `regex.h` is missing on Windows).
 
-[source,c]
-----
-tc_assert_equal_int(expected, actual, msg)
-tc_assert_equal_long(expected, actual, msg)
-tc_assert_equal_size(expected, actual, msg)
-tc_assert_equal_double(expected, actual, msg)
-tc_assert_equal_str(expected, actual, msg)
-tc_assert_equal_ptr(expected, actual, msg)
+=== Running and Output
 
-tc_assert_not_equal_int(unexpected, actual, msg)
-/* ... same pattern for other types */
-----
+[cols="1,2"]
+|===
+|Function |Purpose
 
-==== Nil/NULL
-
-[source,c]
-----
-tc_assert_nil(ptr, msg)
-tc_assert_not_nil(ptr, msg)
-----
-
-==== Numeric Comparisons
-
-[source,c]
-----
-tc_assert_greater_int(actual, than, msg)
-tc_assert_greater_or_equal_int(actual, than, msg)
-tc_assert_less_int(actual, than, msg)
-tc_assert_less_or_equal_int(actual, than, msg)
-
-tc_assert_greater_double(actual, than, msg)
-/* ... same pattern */
-
-tc_assert_in_delta(expected, actual, delta, msg)
-----
-
-==== Collections (int arrays)
-
-[source,c]
-----
-tc_assert_empty_int(arr, len, msg)
-tc_assert_not_empty_int(arr, len, msg)
-tc_assert_len(expected, actual, msg)
-tc_assert_contains_int(elem, arr, len, msg)
-tc_assert_not_contains_int(elem, arr, len, msg)
-----
-
-=== Suite Construction
-
-[source,c]
-----
-Suite tc_suite(const char* name, Test* tests);
-Suite tc_suite_with(const char* name, SetupFn setup, TeardownFn teardown, Test* tests);
-Test tc_skip_test(const char* name, const char* reason);
-----
-
-=== Runners
-
-[source,c]
-----
-int tc_main(int argc, char** argv, Suite** suites);  /* CLI entry point */
-RunSummary tc_run_all(Suite** suites);
-RunSummary tc_run_suite(Suite* suite);
-int tc_write_junit_xml(const char* filename, Suite** suites, RunSummary summary);
-----
-
-== Patterns
-
-=== Accumulate All Errors
-
-[source,c]
-----
-TestResult test_validate(void* env) {
-    (void)env;
-    TestResult r = tc_assert_true(x > 0, "positive");
-    r = tc_combine(r, tc_assert_true(x < 100, "under 100"));
-    r = tc_combine(r, tc_assert_true(x % 2 == 0, "even"));
-    return r;  /* reports ALL failures */
-}
-----
-
-=== Short-Circuit on First Failure
-
-[source,c]
-----
-TestResult test_dependent(void* env) {
-    (void)env;
-    TestResult r = tc_assert_not_nil(ptr, "not null");
-    if (tc_is_fail(r)) return r;
-
-    /* only runs if ptr is valid */
-    return tc_assert_equal_int(42, ptr->value, "correct value");
-}
-----
-
-=== Setup/Teardown
-
-[source,c]
-----
-typedef struct {
-    Connection* conn;
-} DbEnv;
-
-static DbEnv db_env;
-
-int db_setup(void** env) {
-    db_env.conn = open_db();
-    *env = &db_env;
-    return db_env.conn ? 0 : -1;
-}
-
-void db_teardown(void* env) {
-    DbEnv* e = (DbEnv*)env;
-    close_db(e->conn);
-}
-
-TestResult test_query(void* env) {
-    DbEnv* e = (DbEnv*)env;
-    int result = query(e->conn, "SELECT 1");
-    return tc_assert_equal_int(1, result, "query works");
-}
-
-Suite db_suite = tc_suite_with("Database",
-    db_setup, db_teardown,
-    (Test[]){
-        {"can query", test_query},
-        {0}
-    }
-);
-----
-
-=== Conditional Skip
-
-[source,c]
-----
-TestResult test_linux_only(void* env) {
-    (void)env;
-#ifdef __linux__
-    int is_linux = 1;
-#else
-    int is_linux = 0;
-#endif
-    TestResult r = tc_skip_unless(is_linux, "Linux only");
-    if (tc_is_skip(r)) return r;
-
-    return tc_assert_true(1, "linux test logic");
-}
-----
-
-=== Skip a Test Entirely
-
-[source,c]
-----
-Suite my_suite = tc_suite("Features", (Test[]){
-    {"working test", test_working},
-    tc_skip_test("not ready", "waiting for API v2"),
-    {0}
-});
-----
+|`tc_main(argc, argv, suites)` |Parse arguments, run, print or write the report, return the exit code
+|`tc_parse_args(count, arguments)` |Parse arguments after the program name into a `TcCommand`
+|`tc_is_selected`, `tc_count_selected`, `tc_count_tests` |Filters and counts
+|`tc_run_suites(...)` |Run sequentially or in parallel into caller-owned buffers
+|`tc_system_clock` |Monotonic clock in milliseconds
+|`tc_summarize`, `tc_is_slow`, `tc_count_slow` |Counts
+|`tc_print_suite_outcome`, `tc_print_summary`, `tc_format_duration` |Console text
+|`tc_print_list` |Editor listing
+|`tc_write_junit` |JUnit XML
+|===
 
 == Configuration
 
-Define before including `testcracks.h`:
+Define when compiling `testcracks.c` (and your tests, for the size limits):
 
 [cols="1,2"]
 |===
 |Define |Effect
 
-|`TC_NO_GETTIMEOFDAY` |Use `clock()` for timing (auto-set on MSVC)
-|`TC_NO_COLORS` |Disable ANSI color output
-|`TC_MAX_ERRORS` |Max errors per test (default: 50)
-|`TC_MAX_MSG_LEN` |Max message length (default: 512)
-|`TC_MAX_TESTS_PER_SUITE` |Max tests per suite (default: 256)
-|`TC_MAX_SUITES` |Max suites (default: 64)
+|`TC_NO_THREADS` |Build without threads; `--parallel` runs suites in order and says so
+|`TC_NO_MONOTONIC` |Time tests with `clock()`
+|`TC_NO_COLORS` |Never print colors
+|`TC_MAX_ERRORS` |Errors kept per result (default 8); more are counted
+|`TC_MAX_MESSAGE_LENGTH` |Message length (default 256); longer text ends with `...`
+|`TC_MAX_VALUE_LENGTH` |Expected and actual length (default 128)
+|`TC_MAX_PARALLEL` |Suites running at once under `--parallel` (default 16)
+|`TC_THREAD_STACK_SIZE` |Stack per parallel worker (default 8 MiB)
 |===
+
+A `TestResult` takes about 4 KB with the defaults.
+
+== Migrating from Earlier Versions
+
+[cols="1,1"]
+|===
+|Before |Now
+
+|`TestResult fn(void *env)` |`TestResult fn(void)` with `TC_TEST`, or `TestResult fn(TestContext context)` with `TC_TEST_WITH`; the environment is `context.environment`
+|`int setup(void **env)` |`SetupResult setup(void)` returning `{status, environment}`
+|`tc_suite("Name", (Test[]){ ..., {0} })` |`static const Test tests[] = {...};` and `TC_SUITE("Name", tests)`
+|`tc_suite_with(...)` |`TC_SUITE_WITH(...)`
+|`tc_skip_test(name, reason)` |`TC_SKIP_TEST(name, reason)`
+|`Suite *all[] = {&a, NULL}; tc_main(argc, argv, all)` |`static const Suite all[] = {...}; SuiteList suites = TC_LIST(all); tc_main(argc, argv, suites)`
+|`tc_assert_*_int(element, array, length, msg)` collections |`tc_assert_contains(&element, TC_ARRAY(array), tc_compare_int, msg)` and friends
+|`tc_assert_len(expected, actual, msg)` |`tc_assert_count(expected, items, msg)` or `tc_assert_equal_size`
+|`--suite` and `--test` matched substrings |They match exact names; `--match` still matches substrings
+|`tc_run_all`, `tc_run_suite`, `tc_write_junit_xml` |`tc_run_suites`, `tc_summarize`, `tc_write_junit`
+|`TC_NO_GETTIMEOFDAY` |Removed: timing uses a monotonic clock; `TC_NO_MONOTONIC` falls back to `clock()`
+|`TC_MAX_MSG_LEN`, `TC_MAX_TESTS_PER_SUITE`, `TC_MAX_SUITES` |`TC_MAX_MESSAGE_LENGTH`; suite and test counts have no limit
+|===
+
+== Development
+
+This project uses https://github.com/rliebz/tusk[Tusk] as a task runner.
+
+[source,bash]
+----
+tusk test       # build the sample and self-tests, then run both
+tusk sanitize   # run the self-tests under address and undefined-behavior sanitizers
+tusk tsan       # run the self-tests under the thread sanitizer
+tusk dist -version=1.0.0
+----
+
+CI uses the `Makefile`, which offers the same targets: `make test`, `make sanitize`, `make tsan`, `make dist VERSION=1.0.0`. Like Tusk, it reads `CC` and `STANDARD`: `make test CC=clang STANDARD=c11`.
+
+`make check` builds and runs the self-tests and the sample with each compiler and standard listed, as C and as C++ linked to the C library. It stops at the first warning or failure. `.github/workflows/ci.yaml` runs it with GCC 12–14 and Clang 16–18, plus the sanitizers, on every push and pull request; the release workflow runs the same checks before packaging:
+
+[source,bash]
+----
+make check                                         # gcc and clang, C99 to C2x, C++98 to C++20
+make check CHECK_CC="gcc-14 clang-18" CHECK_CXX="g++-14 clang++-18"
+----
+
+The self-tests in `tests/` check the framework with itself: one suite per file, declared in `tests/testcracks_tests.h` and run by `tests/testcracks_tests.c`. See `tusk.yml` for every task.
 
 == Comparison with Other Frameworks
 
@@ -357,7 +416,6 @@ Define before including `testcracks.h`:
 |Aspect |TestCracks |Unity |Check |Google Test
 
 |Language |C99 |C |C |C++
-|Size |~1000 LOC |~3000 LOC |~5000+ LOC |~30000+ LOC
 |Build |2 files |3 files |Library |Library
 |Assertion style |Functions |Macros |Macros |Macros
 |Error accumulation |Built-in |No |No |`EXPECT_*` only
@@ -365,33 +423,9 @@ Define before including `testcracks.h`:
 |Mocking |User-defined |CMock |No |Google Mock
 |===
 
-== Output Example
-
-----
-=== Math Tests ===
-  ✓ addition (0.01ms)
-  ✓ validation (0.02ms)
-  (0.05ms)
-
-=== Skip Tests ===
-  ○ linux only (0.00ms)
-      [Linux only]
-  ✓ other test (0.01ms)
-  (0.03ms)
-
-=== Failing Tests ===
-  ✗ bad math (0.01ms)
-      should equal 4
-        Expected: 4
-        Actual:   5
-  (0.02ms)
-
-5/6 passed, 1 failed, 1 skipped (0.15ms)
-----
-
 == Related Projects
 
-* https://github.com/qa3-tech/TestTracks[TestTracks] — The original F# framework that inspired TestCracks
-
+* https://github.com/qa3-tech/TestTracks[TestTracks]: the original F# framework that inspired TestCracks
+* https://github.com/qa3-tech/TestFerrum[TestFerrum]: the Rust port
 
 _Yes, the name is intentional. TestTracks → TestCracks. We're not winning any awards for creativity here, but at least you'll remember it._
