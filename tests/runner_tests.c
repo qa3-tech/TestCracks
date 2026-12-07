@@ -106,14 +106,16 @@ static TestResult test_runs_and_counts(void) {
                 suite_outcomes, 2);
   summary = tc_summarize(suite_outcomes, 2);
   result = tc_assert_equal_size(1, summary.passed, "passed");
-  result = tc_combine(result, tc_assert_equal_size(2, summary.failed,
-                                                   "failed, missing run counts"));
+  result =
+      tc_combine(result, tc_assert_equal_size(2, summary.failed,
+                                              "failed, missing run counts"));
   result = tc_combine(result, tc_assert_equal_size(1, summary.skipped, "skip"));
   result = tc_combine(result, tc_assert_equal_size(4, summary.errored,
                                                    "setup failure errors all"));
   result = tc_combine(result, tc_assert_equal_int(2, setup_calls, "setups"));
-  return tc_combine(result, tc_assert_equal_int(1, teardown_calls,
-                                                "no teardown after failed setup"));
+  return tc_combine(
+      result,
+      tc_assert_equal_int(1, teardown_calls, "no teardown after failed setup"));
 }
 
 static TestResult test_unselected_suite_skips_setup(void) {
@@ -127,9 +129,9 @@ static TestResult test_unselected_suite_skips_setup(void) {
   tc_run_suites(suites, only_inner, tc_system_clock, false, test_outcomes, 8,
                 suite_outcomes, 2);
   result = tc_assert_equal_int(1, setup_calls, "one setup");
-  return tc_combine(result, tc_assert_equal_size(0,
-                                                 suite_outcomes[1].outcome_count,
-                                                 "other suite left out"));
+  return tc_combine(result,
+                    tc_assert_equal_size(0, suite_outcomes[1].outcome_count,
+                                         "other suite left out"));
 }
 
 static TestResult test_durations_use_injected_clock(void) {
@@ -143,11 +145,11 @@ static TestResult test_durations_use_injected_clock(void) {
   tc_run_suites(suites, one_test, ticking_clock, false, test_outcomes, 8,
                 suite_outcomes, 2);
   /* suite start, test start, test end, suite end: each read adds 10 ms */
-  result = tc_assert_equal_double(10.0, suite_outcomes[0].outcomes[0].elapsed_ms,
-                                  "test duration");
-  return tc_combine(result, tc_assert_equal_double(30.0,
-                                                   suite_outcomes[0].elapsed_ms,
-                                                   "suite duration"));
+  result = tc_assert_equal_double(
+      10.0, suite_outcomes[0].outcomes[0].elapsed_ms, "test duration");
+  return tc_combine(result,
+                    tc_assert_equal_double(30.0, suite_outcomes[0].elapsed_ms,
+                                           "suite duration"));
 }
 
 static TestResult test_parallel_matches_sequential(void) {
@@ -170,8 +172,9 @@ static TestResult test_parallel_matches_sequential(void) {
   result = tc_assert_equal_size(sequential.passed, parallel.passed, "passed");
   result = tc_combine(result, tc_assert_equal_size(sequential.failed,
                                                    parallel.failed, "failed"));
-  result = tc_combine(result, tc_assert_equal_size(sequential.errored,
-                                                   parallel.errored, "errored"));
+  result =
+      tc_combine(result, tc_assert_equal_size(sequential.errored,
+                                              parallel.errored, "errored"));
   return tc_combine(result, tc_assert_equal_str("Broken setup",
                                                 parallel_suites[1].suite->name,
                                                 "suite order kept"));

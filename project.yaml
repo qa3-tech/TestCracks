@@ -8,6 +8,9 @@ compiler:
     - "-Wall"
     - "-Wextra"
     - "-pedantic"
+    - "-Wshadow"
+    - "-Wformat=2"
+    - "-Werror"
     - "-pthread"
     - "-g"
     - "-MMD" # rebuild when headers change
