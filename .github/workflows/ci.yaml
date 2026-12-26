@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build and test
         run: make test
@@ -37,3 +37,20 @@ jobs:
 
       - name: Thread sanitizer
         run: make tsan
+
+  # The runner image above has no GCC 15 or 16, so use the official GCC images.
+  check-new-gcc:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        gcc: ["15", "16"]
+    container: gcc:${{ matrix.gcc }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check every standard
+        run: >
+          make check CHECK_CC=gcc CHECK_CXX=g++
+          CHECK_STANDARDS="c99 c11 c17 c23 c2y"

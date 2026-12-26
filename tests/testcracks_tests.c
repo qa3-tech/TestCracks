@@ -11,8 +11,9 @@
 #include "testcracks_tests.h"
 
 int main(int argc, char **argv) {
-  const Suite all_suites[] = {composition_suite, argument_suite, runner_suite,
-                              output_suite, assertion_suite};
+  const Suite all_suites[] = {
+      composition_suite, argument_suite, runner_suite, output_suite, assertion_suite,
+  };
   SuiteList suites = TC_LIST(all_suites);
   return tc_main(argc, argv, suites);
 }

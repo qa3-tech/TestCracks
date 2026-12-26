@@ -27,6 +27,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #ifdef __cplusplus
@@ -133,9 +134,8 @@ typedef struct {
   CheckFn check;       /* TC_TEST */
   TestFn with_context; /* TC_TEST_WITH, TC_TEST_CASE */
   const void *case_data;
-  const char
-      *skip_reason; /* non-NULL: the test is skipped, run is not called */
-  const char *file; /* source location for --list; may be NULL */
+  const char *skip_reason; /* non-NULL: the test is skipped, run is not called */
+  const char *file;        /* source location for --list; may be NULL */
   int line;
 } Test;
 
@@ -162,26 +162,20 @@ typedef struct {
 #define TC_LIST(array) {(array), TC_COUNT(array)}
 
 /* Initializers that record the source location for --list. */
-#define TC_TEST(name_text, check_function)                                     \
+#define TC_TEST(name_text, check_function)                                                                  \
   {(name_text), (check_function), NULL, NULL, NULL, __FILE__, __LINE__}
 
-#define TC_TEST_WITH(name_text, function)                                      \
-  {(name_text), NULL, (function), NULL, NULL, __FILE__, __LINE__}
+#define TC_TEST_WITH(name_text, function) {(name_text), NULL, (function), NULL, NULL, __FILE__, __LINE__}
 
-#define TC_TEST_CASE(name_text, function, data)                                \
+#define TC_TEST_CASE(name_text, function, data)                                                             \
   {(name_text), NULL, (function), (data), NULL, __FILE__, __LINE__}
 
-#define TC_SKIP_TEST(name_text, reason)                                        \
-  {(name_text), NULL, NULL, NULL, (reason), __FILE__, __LINE__}
+#define TC_SKIP_TEST(name_text, reason) {(name_text), NULL, NULL, NULL, (reason), __FILE__, __LINE__}
 
-#define TC_SUITE(name_text, test_array)                                        \
-  {(name_text), TC_LIST(test_array), NULL, NULL, __FILE__, __LINE__}
+#define TC_SUITE(name_text, test_array) {(name_text), TC_LIST(test_array), NULL, NULL, __FILE__, __LINE__}
 
-#define TC_SUITE_WITH(name_text, setup_function, teardown_function,            \
-                      test_array)                                              \
-  {(name_text),      TC_LIST(test_array),                                      \
-   (setup_function), (teardown_function),                                      \
-   __FILE__,         __LINE__}
+#define TC_SUITE_WITH(name_text, setup_function, teardown_function, test_array)                             \
+  {(name_text), TC_LIST(test_array), (setup_function), (teardown_function), __FILE__, __LINE__}
 
 /* ============================================================
    RESULT CONSTRUCTORS AND PREDICATES
@@ -189,8 +183,7 @@ typedef struct {
 
 TestResult tc_pass(void);
 TestResult tc_fail(const char *message);
-TestResult tc_fail_with(const char *message, const char *expected,
-                        const char *actual);
+TestResult tc_fail_with(const char *message, const char *expected, const char *actual);
 TestResult tc_skip(const char *reason);
 
 bool tc_is_pass(TestResult result);
@@ -218,28 +211,24 @@ TestResult tc_assert_true(bool condition, const char *message);
 TestResult tc_assert_false(bool condition, const char *message);
 
 TestResult tc_assert_equal_int(int expected, int actual, const char *message);
-TestResult tc_assert_not_equal_int(int unexpected, int actual,
-                                   const char *message);
-TestResult tc_assert_equal_long(long expected, long actual,
-                                const char *message);
-TestResult tc_assert_not_equal_long(long unexpected, long actual,
-                                    const char *message);
-TestResult tc_assert_equal_size(size_t expected, size_t actual,
-                                const char *message);
-TestResult tc_assert_not_equal_size(size_t unexpected, size_t actual,
-                                    const char *message);
-TestResult tc_assert_equal_double(double expected, double actual,
-                                  const char *message);
-TestResult tc_assert_not_equal_double(double unexpected, double actual,
-                                      const char *message);
-TestResult tc_assert_equal_str(const char *expected, const char *actual,
-                               const char *message);
-TestResult tc_assert_not_equal_str(const char *unexpected, const char *actual,
-                                   const char *message);
-TestResult tc_assert_equal_ptr(const void *expected, const void *actual,
-                               const char *message);
-TestResult tc_assert_not_equal_ptr(const void *unexpected, const void *actual,
-                                   const char *message);
+TestResult tc_assert_not_equal_int(int unexpected, int actual, const char *message);
+TestResult tc_assert_equal_long(long expected, long actual, const char *message);
+TestResult tc_assert_not_equal_long(long unexpected, long actual, const char *message);
+TestResult tc_assert_equal_size(size_t expected, size_t actual, const char *message);
+TestResult tc_assert_not_equal_size(size_t unexpected, size_t actual, const char *message);
+/* int64 and uint64 also take every narrower integer of the same signedness.
+   Mixing signedness converts the value before the call; -Wsign-conversion
+   reports it. */
+TestResult tc_assert_equal_int64(int64_t expected, int64_t actual, const char *message);
+TestResult tc_assert_not_equal_int64(int64_t unexpected, int64_t actual, const char *message);
+TestResult tc_assert_equal_uint64(uint64_t expected, uint64_t actual, const char *message);
+TestResult tc_assert_not_equal_uint64(uint64_t unexpected, uint64_t actual, const char *message);
+TestResult tc_assert_equal_double(double expected, double actual, const char *message);
+TestResult tc_assert_not_equal_double(double unexpected, double actual, const char *message);
+TestResult tc_assert_equal_str(const char *expected, const char *actual, const char *message);
+TestResult tc_assert_not_equal_str(const char *unexpected, const char *actual, const char *message);
+TestResult tc_assert_equal_ptr(const void *expected, const void *actual, const char *message);
+TestResult tc_assert_not_equal_ptr(const void *unexpected, const void *actual, const char *message);
 
 TestResult tc_assert_nil(const void *pointer, const char *message);
 TestResult tc_assert_not_nil(const void *pointer, const char *message);
@@ -249,21 +238,22 @@ TestResult tc_assert_not_nil(const void *pointer, const char *message);
    ============================================================ */
 
 TestResult tc_assert_greater_int(int actual, int than, const char *message);
-TestResult tc_assert_greater_or_equal_int(int actual, int than,
-                                          const char *message);
+TestResult tc_assert_greater_or_equal_int(int actual, int than, const char *message);
 TestResult tc_assert_less_int(int actual, int than, const char *message);
-TestResult tc_assert_less_or_equal_int(int actual, int than,
-                                       const char *message);
-TestResult tc_assert_greater_double(double actual, double than,
-                                    const char *message);
-TestResult tc_assert_greater_or_equal_double(double actual, double than,
-                                             const char *message);
-TestResult tc_assert_less_double(double actual, double than,
-                                 const char *message);
-TestResult tc_assert_less_or_equal_double(double actual, double than,
-                                          const char *message);
-TestResult tc_assert_in_delta(double expected, double actual, double delta,
-                              const char *message);
+TestResult tc_assert_less_or_equal_int(int actual, int than, const char *message);
+TestResult tc_assert_greater_int64(int64_t actual, int64_t than, const char *message);
+TestResult tc_assert_greater_or_equal_int64(int64_t actual, int64_t than, const char *message);
+TestResult tc_assert_less_int64(int64_t actual, int64_t than, const char *message);
+TestResult tc_assert_less_or_equal_int64(int64_t actual, int64_t than, const char *message);
+TestResult tc_assert_greater_uint64(uint64_t actual, uint64_t than, const char *message);
+TestResult tc_assert_greater_or_equal_uint64(uint64_t actual, uint64_t than, const char *message);
+TestResult tc_assert_less_uint64(uint64_t actual, uint64_t than, const char *message);
+TestResult tc_assert_less_or_equal_uint64(uint64_t actual, uint64_t than, const char *message);
+TestResult tc_assert_greater_double(double actual, double than, const char *message);
+TestResult tc_assert_greater_or_equal_double(double actual, double than, const char *message);
+TestResult tc_assert_less_double(double actual, double than, const char *message);
+TestResult tc_assert_less_or_equal_double(double actual, double than, const char *message);
+TestResult tc_assert_in_delta(double expected, double actual, double delta, const char *message);
 
 /* ============================================================
    ASSERTIONS - COLLECTIONS (any element type)
@@ -286,23 +276,22 @@ TcArray tc_array(const void *items, size_t count, size_t element_size);
 int tc_compare_int(const void *left, const void *right);
 int tc_compare_long(const void *left, const void *right);
 int tc_compare_size(const void *left, const void *right);
+int tc_compare_uint(const void *left, const void *right); /* unsigned int */
+int tc_compare_int64(const void *left, const void *right);
+int tc_compare_uint64(const void *left, const void *right);
 int tc_compare_double(const void *left, const void *right);
 int tc_compare_string(const void *left, const void *right); /* const char * */
 
 TestResult tc_assert_empty(TcArray items, const char *message);
 TestResult tc_assert_not_empty(TcArray items, const char *message);
 TestResult tc_assert_count(size_t expected, TcArray items, const char *message);
-TestResult tc_assert_contains(const void *element, TcArray items,
-                              TcCompare compare, const char *message);
-TestResult tc_assert_not_contains(const void *element, TcArray items,
-                                  TcCompare compare, const char *message);
-TestResult tc_assert_subset(TcArray subset, TcArray items, TcCompare compare,
-                            const char *message);
-TestResult tc_assert_not_subset(TcArray subset, TcArray items,
-                                TcCompare compare, const char *message);
+TestResult tc_assert_contains(const void *element, TcArray items, TcCompare compare, const char *message);
+TestResult tc_assert_not_contains(const void *element, TcArray items, TcCompare compare,
+                                  const char *message);
+TestResult tc_assert_subset(TcArray subset, TcArray items, TcCompare compare, const char *message);
+TestResult tc_assert_not_subset(TcArray subset, TcArray items, TcCompare compare, const char *message);
 /* Same elements, same number of times each, any order. */
-TestResult tc_assert_elements_match(TcArray first, TcArray second,
-                                    TcCompare compare, const char *message);
+TestResult tc_assert_elements_match(TcArray first, TcArray second, TcCompare compare, const char *message);
 
 /* ============================================================
    CLOCK
@@ -336,12 +325,7 @@ typedef struct {
   double milliseconds;
 } TcSlowThreshold;
 
-typedef enum {
-  TC_COMMAND_RUN,
-  TC_COMMAND_HELP,
-  TC_COMMAND_LIST,
-  TC_COMMAND_INVALID
-} TcCommandKind;
+typedef enum { TC_COMMAND_RUN, TC_COMMAND_HELP, TC_COMMAND_LIST, TC_COMMAND_INVALID } TcCommandKind;
 
 typedef struct {
   TcCommandKind kind;
@@ -356,8 +340,7 @@ typedef struct {
  * 1). */
 TcCommand tc_parse_args(int argument_count, char **arguments);
 
-bool tc_is_selected(TcFilter filter, const char *suite_name,
-                    const char *test_name);
+bool tc_is_selected(TcFilter filter, const char *suite_name, const char *test_name);
 size_t tc_count_selected(TcFilter filter, const Suite *suite);
 size_t tc_count_tests(SuiteList suites);
 
@@ -394,37 +377,31 @@ typedef struct {
  * Each suite writes only its own slice, so --parallel shares nothing mutable.
  * Returns false, running nothing, when a buffer is too small.
  */
-bool tc_run_suites(SuiteList suites, TcFilter filter, TcClock clock,
-                   bool parallel, TestOutcome *test_outcomes,
-                   size_t test_outcome_capacity, SuiteOutcome *suite_outcomes,
+bool tc_run_suites(SuiteList suites, TcFilter filter, TcClock clock, bool parallel,
+                   TestOutcome *test_outcomes, size_t test_outcome_capacity, SuiteOutcome *suite_outcomes,
                    size_t suite_outcome_capacity);
 
 RunSummary tc_summarize(const SuiteOutcome *suite_outcomes, size_t suite_count);
 bool tc_is_slow(const TestOutcome *outcome, TcSlowThreshold slow);
-size_t tc_count_slow(const SuiteOutcome *suite_outcomes, size_t suite_count,
-                     TcSlowThreshold slow);
+size_t tc_count_slow(const SuiteOutcome *suite_outcomes, size_t suite_count, TcSlowThreshold slow);
 
 /* ============================================================
    OUTPUT
    ============================================================ */
 
 /* Writes "0.25 ms", "12 ms" or "1.50 s" into buffer; returns buffer. */
-const char *tc_format_duration(double milliseconds, char *buffer,
-                               size_t capacity);
+const char *tc_format_duration(double milliseconds, char *buffer, size_t capacity);
 
 bool tc_supports_color(FILE *stream);
 
-void tc_print_suite_outcome(FILE *stream, const SuiteOutcome *outcome,
-                            bool use_color, TcSlowThreshold slow);
-void tc_print_summary(FILE *stream, RunSummary summary, size_t slow_count,
-                      TcSlowThreshold slow);
+void tc_print_suite_outcome(FILE *stream, const SuiteOutcome *outcome, bool use_color, TcSlowThreshold slow);
+void tc_print_summary(FILE *stream, RunSummary summary, size_t slow_count, TcSlowThreshold slow);
 
 /* Machine-readable listing for editors (tab-separated, see readme). */
 void tc_print_list(FILE *stream, SuiteList suites);
 
 /* One JUnit XML document for every suite that ran. Returns 0 on success. */
-int tc_write_junit(FILE *stream, const SuiteOutcome *suite_outcomes,
-                   size_t suite_count);
+int tc_write_junit(FILE *stream, const SuiteOutcome *suite_outcomes, size_t suite_count);
 
 /* ============================================================
    ENTRY POINT

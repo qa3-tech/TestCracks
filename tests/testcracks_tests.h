@@ -11,8 +11,7 @@
 
 /* helpers.c */
 bool read_stream(FILE *stream, char *buffer, size_t capacity);
-TestResult assert_contains_text(const char *haystack, const char *needle,
-                                const char *message);
+TestResult assert_contains_text(const char *haystack, const char *needle, const char *message);
 TestResult assert_marked_cut(const char *text, size_t capacity);
 TestResult passing_test(void);
 TestResult failing_test(void);
