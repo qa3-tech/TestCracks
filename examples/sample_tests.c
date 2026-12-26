@@ -37,8 +37,7 @@
 #include <unistd.h>
 #define sample_process_id() getpid()
 /* rwxr-xr-x without an octal literal, which C2y deprecates */
-#define sample_make_directory(path)                                            \
-  mkdir(path, S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)
+#define sample_make_directory(path) mkdir(path, S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH)
 #define sample_remove_directory(path) rmdir(path)
 #endif
 
@@ -46,17 +45,13 @@
    MATH TESTS - Basic assertions
    ============================================================ */
 
-static TestResult test_addition_works(void) {
-  return tc_assert_equal_int(4, 2 + 2, "should equal 4");
-}
+static TestResult test_addition_works(void) { return tc_assert_equal_int(4, 2 + 2, "should equal 4"); }
 
 static TestResult test_string_length(void) {
   return tc_assert_equal_size(5, strlen("hello"), "should be 5 chars");
 }
 
-static TestResult test_positive_numbers(void) {
-  return tc_assert_true(5 > 0, "should be positive");
-}
+static TestResult test_positive_numbers(void) { return tc_assert_true(5 > 0, "should be positive"); }
 
 static const Test math_tests[] = {
     TC_TEST("addition works", test_addition_works),
@@ -155,10 +150,8 @@ static TestResult test_collection_contains(void) {
   TestResult result = tc_assert_not_empty(items, "should have elements");
 
   result = tc_combine(result, tc_assert_count(5, items, "should have 5"));
-  result = tc_combine(
-      result, tc_assert_contains(&present, items, tc_compare_int, "has 3"));
-  result = tc_combine(
-      result, tc_assert_not_contains(&absent, items, tc_compare_int, "no 99"));
+  result = tc_combine(result, tc_assert_contains(&present, items, tc_compare_int, "has 3"));
+  result = tc_combine(result, tc_assert_not_contains(&absent, items, tc_compare_int, "no 99"));
   return result;
 }
 
@@ -166,20 +159,18 @@ static TestResult test_collection_order_free(void) {
   static const int listed[] = {3, 1, 2, 2};
   static const int shuffled[] = {2, 3, 2, 1};
   static const int some[] = {1, 3};
-  TestResult result =
-      tc_assert_elements_match(TC_ARRAY(listed), TC_ARRAY(shuffled),
-                               tc_compare_int, "same elements, any order");
+  TestResult result = tc_assert_elements_match(TC_ARRAY(listed), TC_ARRAY(shuffled), tc_compare_int,
+                                               "same elements, any order");
 
-  return tc_combine(result, tc_assert_subset(TC_ARRAY(some), TC_ARRAY(listed),
-                                             tc_compare_int, "is a subset"));
+  return tc_combine(result,
+                    tc_assert_subset(TC_ARRAY(some), TC_ARRAY(listed), tc_compare_int, "is a subset"));
 }
 
 static TestResult test_collection_strings(void) {
   static const char *const names[] = {"ada", "grace", "linus"};
   const char *wanted = "grace";
 
-  return tc_assert_contains(&wanted, TC_ARRAY(names), tc_compare_string,
-                            "has grace");
+  return tc_assert_contains(&wanted, TC_ARRAY(names), tc_compare_string, "has grace");
 }
 
 static TestResult test_empty_collection(void) {
@@ -213,8 +204,7 @@ static TestResult test_floating_point(void) {
 static TestResult test_strings(void) {
   TestResult result = tc_assert_equal_str("hello", "hello", "strings match");
 
-  return tc_combine(
-      result, tc_assert_not_equal_str("hello", "world", "different strings"));
+  return tc_combine(result, tc_assert_not_equal_str("hello", "world", "different strings"));
 }
 
 static TestResult test_pointers(void) {
@@ -222,8 +212,7 @@ static TestResult test_pointers(void) {
   const char *missing = NULL;
   TestResult result = tc_assert_equal_ptr(&value, &value, "same pointer");
 
-  result = tc_combine(
-      result, tc_assert_not_equal_ptr(&value, NULL, "different pointers"));
+  result = tc_combine(result, tc_assert_not_equal_ptr(&value, NULL, "different pointers"));
   result = tc_combine(result, tc_assert_nil(missing, "should be null"));
   result = tc_combine(result, tc_assert_not_nil(&value, "should not be null"));
   return result;
@@ -251,8 +240,7 @@ static const DoublingCase doubling_cases[] = {
 
 static TestResult test_doubles(TestContext context) {
   const DoublingCase *doubling_case = (const DoublingCase *)context.case_data;
-  return tc_assert_equal_int(doubling_case->expected, doubling_case->input * 2,
-                             "should double");
+  return tc_assert_equal_int(doubling_case->expected, doubling_case->input * 2, "should double");
 }
 
 static const Test doubling_tests[] = {
@@ -285,12 +273,12 @@ static SetupResult file_tests_setup(void) {
   SetupResult failed = {-1, NULL};
   SetupResult ready = {0, &file_environment};
 
-  snprintf(file_environment.directory, sizeof(file_environment.directory),
-           "%s%stestcracks_%d", temporary, separator, (int)sample_process_id());
+  snprintf(file_environment.directory, sizeof(file_environment.directory), "%s%stestcracks_%d", temporary,
+           separator, (int)sample_process_id());
   if (sample_make_directory(file_environment.directory) != 0)
     return failed;
-  snprintf(file_environment.file_path, sizeof(file_environment.file_path),
-           "%s%stest.txt", file_environment.directory, separator);
+  snprintf(file_environment.file_path, sizeof(file_environment.file_path), "%s%stest.txt",
+           file_environment.directory, separator);
   return ready;
 }
 
@@ -300,8 +288,7 @@ static void file_tests_teardown(void *environment) {
   sample_remove_directory(files->directory);
 }
 
-static TestResult write_text(const char *path, const char *mode,
-                             const char *text) {
+static TestResult write_text(const char *path, const char *mode, const char *text) {
   FILE *file = fopen(path, mode);
   if (file == NULL)
     return tc_fail_with("could not open file", path, "fopen failed");
@@ -364,8 +351,7 @@ static const Suite all_suites[] = {
     TC_SUITE("Collection Tests", collection_tests),
     TC_SUITE("Value Tests", value_tests),
     TC_SUITE("Data-Driven Tests", doubling_tests),
-    TC_SUITE_WITH("File Operations", file_tests_setup, file_tests_teardown,
-                  file_tests),
+    TC_SUITE_WITH("File Operations", file_tests_setup, file_tests_teardown, file_tests),
 };
 
 int main(int argc, char **argv) {

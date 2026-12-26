@@ -12,16 +12,13 @@ static TestResult test_fail_outranks_skip(void) {
   TestResult result;
 
   result = tc_assert_true(tc_is_fail(fail_then_skip), "fail + skip is fail");
-  result = tc_combine(result, tc_assert_true(tc_is_fail(skip_then_fail),
-                                             "skip + fail is fail"));
+  result = tc_combine(result, tc_assert_true(tc_is_fail(skip_then_fail), "skip + fail is fail"));
   return tc_combine(
-      result, tc_assert_equal_str("boom", skip_then_fail.errors[0].message,
-                                  "keeps the failure message"));
+      result, tc_assert_equal_str("boom", skip_then_fail.errors[0].message, "keeps the failure message"));
 }
 
 static TestResult test_skip_outranks_pass(void) {
-  return tc_assert_true(tc_is_skip(tc_combine(tc_pass(), tc_skip("later"))),
-                        "pass + skip is skip");
+  return tc_assert_true(tc_is_skip(tc_combine(tc_pass(), tc_skip("later"))), "pass + skip is skip");
 }
 
 static TestResult test_failures_merge(void) {
@@ -29,9 +26,7 @@ static TestResult test_failures_merge(void) {
   TestResult result;
 
   result = tc_assert_equal_int(2, merged.error_count, "both errors kept");
-  return tc_combine(
-      result,
-      tc_assert_equal_str("second", merged.errors[1].message, "order kept"));
+  return tc_combine(result, tc_assert_equal_str("second", merged.errors[1].message, "order kept"));
 }
 
 static TestResult test_overflow_is_counted(void) {
@@ -42,8 +37,7 @@ static TestResult test_overflow_is_counted(void) {
   for (index = 1; index < TC_MAX_ERRORS + 3; index++)
     merged = tc_combine(merged, tc_fail("error"));
   result = tc_assert_equal_int(TC_MAX_ERRORS, merged.error_count, "kept");
-  return tc_combine(result, tc_assert_equal_int(3, merged.dropped_error_count,
-                                                "dropped are counted"));
+  return tc_combine(result, tc_assert_equal_int(3, merged.dropped_error_count, "dropped are counted"));
 }
 
 static TestResult test_long_text_shows_truncation(void) {

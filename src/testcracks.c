@@ -13,6 +13,7 @@
 
 #include "testcracks.h"
 
+#include <inttypes.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -174,21 +175,23 @@ TestResult tc_skip_unless(bool condition, const char *reason) {
    ASSERTION HELPERS
    ============================================================ */
 
-static TestResult tc__fail_long(const char *message, const char *prefix,
-                                long expected, long actual) {
+static TestResult tc__fail_int64(const char *message, const char *prefix,
+                                 int64_t expected, int64_t actual) {
   char expected_text[TC_MAX_VALUE_LENGTH];
   char actual_text[TC_MAX_VALUE_LENGTH];
-  snprintf(expected_text, sizeof(expected_text), "%s%ld", prefix, expected);
-  snprintf(actual_text, sizeof(actual_text), "%ld", actual);
+  snprintf(expected_text, sizeof(expected_text), "%s%" PRId64, prefix,
+           expected);
+  snprintf(actual_text, sizeof(actual_text), "%" PRId64, actual);
   return tc_fail_with(message, expected_text, actual_text);
 }
 
-static TestResult tc__fail_size(const char *message, const char *prefix,
-                                size_t expected, size_t actual) {
+static TestResult tc__fail_uint64(const char *message, const char *prefix,
+                                  uint64_t expected, uint64_t actual) {
   char expected_text[TC_MAX_VALUE_LENGTH];
   char actual_text[TC_MAX_VALUE_LENGTH];
-  snprintf(expected_text, sizeof(expected_text), "%s%zu", prefix, expected);
-  snprintf(actual_text, sizeof(actual_text), "%zu", actual);
+  snprintf(expected_text, sizeof(expected_text), "%s%" PRIu64, prefix,
+           expected);
+  snprintf(actual_text, sizeof(actual_text), "%" PRIu64, actual);
   return tc_fail_with(message, expected_text, actual_text);
 }
 
@@ -225,40 +228,66 @@ TestResult tc_assert_false(bool condition, const char *message) {
 
 TestResult tc_assert_equal_int(int expected, int actual, const char *message) {
   return expected == actual ? tc_pass()
-                            : tc__fail_long(message, "", expected, actual);
+                            : tc__fail_int64(message, "", expected, actual);
 }
 
 TestResult tc_assert_not_equal_int(int unexpected, int actual,
                                    const char *message) {
   return unexpected != actual
              ? tc_pass()
-             : tc__fail_long(message, "not ", unexpected, actual);
+             : tc__fail_int64(message, "not ", unexpected, actual);
 }
 
 TestResult tc_assert_equal_long(long expected, long actual,
                                 const char *message) {
   return expected == actual ? tc_pass()
-                            : tc__fail_long(message, "", expected, actual);
+                            : tc__fail_int64(message, "", expected, actual);
 }
 
 TestResult tc_assert_not_equal_long(long unexpected, long actual,
                                     const char *message) {
   return unexpected != actual
              ? tc_pass()
-             : tc__fail_long(message, "not ", unexpected, actual);
+             : tc__fail_int64(message, "not ", unexpected, actual);
 }
 
 TestResult tc_assert_equal_size(size_t expected, size_t actual,
                                 const char *message) {
   return expected == actual ? tc_pass()
-                            : tc__fail_size(message, "", expected, actual);
+                            : tc__fail_uint64(message, "", expected, actual);
 }
 
 TestResult tc_assert_not_equal_size(size_t unexpected, size_t actual,
                                     const char *message) {
   return unexpected != actual
              ? tc_pass()
-             : tc__fail_size(message, "not ", unexpected, actual);
+             : tc__fail_uint64(message, "not ", unexpected, actual);
+}
+
+TestResult tc_assert_equal_int64(int64_t expected, int64_t actual,
+                                 const char *message) {
+  return expected == actual ? tc_pass()
+                            : tc__fail_int64(message, "", expected, actual);
+}
+
+TestResult tc_assert_not_equal_int64(int64_t unexpected, int64_t actual,
+                                     const char *message) {
+  return unexpected != actual
+             ? tc_pass()
+             : tc__fail_int64(message, "not ", unexpected, actual);
+}
+
+TestResult tc_assert_equal_uint64(uint64_t expected, uint64_t actual,
+                                  const char *message) {
+  return expected == actual ? tc_pass()
+                            : tc__fail_uint64(message, "", expected, actual);
+}
+
+TestResult tc_assert_not_equal_uint64(uint64_t unexpected, uint64_t actual,
+                                      const char *message) {
+  return unexpected != actual
+             ? tc_pass()
+             : tc__fail_uint64(message, "not ", unexpected, actual);
 }
 
 TestResult tc_assert_equal_double(double expected, double actual,
@@ -332,23 +361,73 @@ TestResult tc_assert_not_nil(const void *pointer, const char *message) {
    ============================================================ */
 
 TestResult tc_assert_greater_int(int actual, int than, const char *message) {
-  return actual > than ? tc_pass() : tc__fail_long(message, "> ", than, actual);
+  return actual > than ? tc_pass()
+                       : tc__fail_int64(message, "> ", than, actual);
 }
 
 TestResult tc_assert_greater_or_equal_int(int actual, int than,
                                           const char *message) {
   return actual >= than ? tc_pass()
-                        : tc__fail_long(message, ">= ", than, actual);
+                        : tc__fail_int64(message, ">= ", than, actual);
 }
 
 TestResult tc_assert_less_int(int actual, int than, const char *message) {
-  return actual < than ? tc_pass() : tc__fail_long(message, "< ", than, actual);
+  return actual < than ? tc_pass()
+                       : tc__fail_int64(message, "< ", than, actual);
 }
 
 TestResult tc_assert_less_or_equal_int(int actual, int than,
                                        const char *message) {
   return actual <= than ? tc_pass()
-                        : tc__fail_long(message, "<= ", than, actual);
+                        : tc__fail_int64(message, "<= ", than, actual);
+}
+
+TestResult tc_assert_greater_int64(int64_t actual, int64_t than,
+                                   const char *message) {
+  return actual > than ? tc_pass()
+                       : tc__fail_int64(message, "> ", than, actual);
+}
+
+TestResult tc_assert_greater_or_equal_int64(int64_t actual, int64_t than,
+                                            const char *message) {
+  return actual >= than ? tc_pass()
+                        : tc__fail_int64(message, ">= ", than, actual);
+}
+
+TestResult tc_assert_less_int64(int64_t actual, int64_t than,
+                                const char *message) {
+  return actual < than ? tc_pass()
+                       : tc__fail_int64(message, "< ", than, actual);
+}
+
+TestResult tc_assert_less_or_equal_int64(int64_t actual, int64_t than,
+                                         const char *message) {
+  return actual <= than ? tc_pass()
+                        : tc__fail_int64(message, "<= ", than, actual);
+}
+
+TestResult tc_assert_greater_uint64(uint64_t actual, uint64_t than,
+                                    const char *message) {
+  return actual > than ? tc_pass()
+                       : tc__fail_uint64(message, "> ", than, actual);
+}
+
+TestResult tc_assert_greater_or_equal_uint64(uint64_t actual, uint64_t than,
+                                             const char *message) {
+  return actual >= than ? tc_pass()
+                        : tc__fail_uint64(message, ">= ", than, actual);
+}
+
+TestResult tc_assert_less_uint64(uint64_t actual, uint64_t than,
+                                 const char *message) {
+  return actual < than ? tc_pass()
+                       : tc__fail_uint64(message, "< ", than, actual);
+}
+
+TestResult tc_assert_less_or_equal_uint64(uint64_t actual, uint64_t than,
+                                          const char *message) {
+  return actual <= than ? tc_pass()
+                        : tc__fail_uint64(message, "<= ", than, actual);
 }
 
 TestResult tc_assert_greater_double(double actual, double than,
@@ -426,6 +505,24 @@ int tc_compare_size(const void *left, const void *right) {
   return (left_value > right_value) - (left_value < right_value);
 }
 
+int tc_compare_uint(const void *left, const void *right) {
+  unsigned int left_value = *(const unsigned int *)left;
+  unsigned int right_value = *(const unsigned int *)right;
+  return (left_value > right_value) - (left_value < right_value);
+}
+
+int tc_compare_int64(const void *left, const void *right) {
+  int64_t left_value = *(const int64_t *)left;
+  int64_t right_value = *(const int64_t *)right;
+  return (left_value > right_value) - (left_value < right_value);
+}
+
+int tc_compare_uint64(const void *left, const void *right) {
+  uint64_t left_value = *(const uint64_t *)left;
+  uint64_t right_value = *(const uint64_t *)right;
+  return (left_value > right_value) - (left_value < right_value);
+}
+
 int tc_compare_double(const void *left, const void *right) {
   return tc__compare_numbers(*(const double *)left, *(const double *)right);
 }
@@ -494,7 +591,7 @@ TestResult tc_assert_count(size_t expected, TcArray items,
                            const char *message) {
   return expected == items.count
              ? tc_pass()
-             : tc__fail_size(message, "count ", expected, items.count);
+             : tc__fail_uint64(message, "count ", expected, items.count);
 }
 
 TestResult tc_assert_contains(const void *element, TcArray items,
@@ -571,7 +668,7 @@ TestResult tc_assert_elements_match(TcArray first, TcArray second,
   if (!tc__is_valid_array(second))
     return tc__invalid_array(message, second);
   if (first.count != second.count)
-    return tc__fail_size(message, "count ", first.count, second.count);
+    return tc__fail_uint64(message, "count ", first.count, second.count);
   for (index = 0; index < first.count; index++) {
     const void *element = tc__element(first, index);
     size_t in_first = tc__occurrences(first, element, compare);

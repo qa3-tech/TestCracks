@@ -275,7 +275,7 @@ tc_assert_elements_match(TC_ARRAY(numbers), TC_ARRAY(sorted), tc_compare_int, "s
 tc_assert_empty(tc_array(pointer, count, sizeof(int)), "no items"); /* for pointers */
 ----
 
-Built-in comparisons: `tc_compare_int`, `tc_compare_long`, `tc_compare_size`, `tc_compare_double`, `tc_compare_string` (elements are `const char *`). A `TcArray` with `NULL` items and a non-zero count fails instead of crashing.
+Built-in comparisons: `tc_compare_int`, `tc_compare_long`, `tc_compare_size`, `tc_compare_uint` (`unsigned int`), `tc_compare_int64`, `tc_compare_uint64`, `tc_compare_double`, `tc_compare_string` (elements are `const char *`). Match the comparison to the exact element type: array elements do not widen. A `TcArray` with `NULL` items and a non-zero count fails instead of crashing.
 
 == Running from Your Own Code
 
@@ -320,11 +320,15 @@ tc_write_junit(stream, suite_outcomes, suites.count);
 |Group |Functions
 
 |Boolean |`tc_assert_true`, `tc_assert_false`
-|Equality |`tc_assert_equal_{int,long,size,double,str,ptr}` and `tc_assert_not_equal_*`
+|Equality |`tc_assert_equal_{int,long,size,int64,uint64,double,str,ptr}` and `tc_assert_not_equal_*`
 |Nil |`tc_assert_nil`, `tc_assert_not_nil`
-|Numeric |`tc_assert_{greater,greater_or_equal,less,less_or_equal}_{int,double}`, `tc_assert_in_delta`
+|Numeric |`tc_assert_{greater,greater_or_equal,less,less_or_equal}_{int,int64,uint64,double}`, `tc_assert_in_delta`
 |Collections |`tc_assert_empty`, `tc_assert_not_empty`, `tc_assert_count`, `tc_assert_contains`, `tc_assert_not_contains`, `tc_assert_subset`, `tc_assert_not_subset`, `tc_assert_elements_match`
 |===
+
+Use `int64` for any signed integer and `uint64` for any unsigned one; narrower types widen without loss.
+
+WARNING: C converts arguments before the call, so mixed signedness can pass quietly: `tc_assert_equal_uint64(UINT64_MAX, -1, "...")` passes. Compile your tests with `-Wconversion -Wsign-conversion` to catch this.
 
 Regular-expression assertions are left out: C has no portable regex library (POSIX `regex.h` is missing on Windows).
 
@@ -399,7 +403,7 @@ tusk dist -version=1.0.0
 
 CI uses the `Makefile`, which offers the same targets: `make test`, `make sanitize`, `make tsan`, `make dist VERSION=1.0.0`. Like Tusk, it reads `CC` and `STANDARD`: `make test CC=clang STANDARD=c11`.
 
-`make check` builds and runs the self-tests and the sample with each compiler and standard listed, as C and as C++ linked to the C library. It stops at the first warning or failure. `.github/workflows/ci.yaml` runs it with GCC 12–14 and Clang 16–18, plus the sanitizers, on every push and pull request; the release workflow runs the same checks before packaging:
+`make check` builds and runs the self-tests and the sample with each compiler and standard listed, as C and as C++ linked to the C library. It stops at the first warning or failure. `.github/workflows/ci.yaml` runs it with GCC 12–16 and Clang 16–18, plus the sanitizers, on every push and pull request; the release workflow runs the same checks before packaging:
 
 [source,bash]
 ----
