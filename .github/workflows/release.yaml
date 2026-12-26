@@ -53,4 +53,4 @@ jobs:
             --title "Release $RELEASE_VERSION" \
             --draft \
             --generate-notes \
-            artifacts/**/*.tar.xz
+            artifacts/*.tar.xz
